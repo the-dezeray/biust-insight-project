@@ -1,38 +1,316 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BIUST Insight 4.2
 
-## Getting Started
+A modern, full-stack academic resource hub for BIUST (Botswana International University of Science and Technology). Search, browse, and share course materials like past papers, tests, notes, and assignments.
 
-First, run the development server:
+![Next.js](https://img.shields.io/badge/Next.js-16.0-black)
+![React](https://img.shields.io/badge/React-19.2-blue)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue)
+![Supabase](https://img.shields.io/badge/Supabase-Latest-green)
+
+## ✨ Features
+
+- **🔍 Full-text Search**: Search across documents with intelligent categorization (Papers vs Questions)
+- **📚 Course Catalog**: Browse organized by subject, prefix (COMP, MATH, ALSS, etc.)
+- **📤 Upload Management**: Admin-only document uploads with automatic storage management
+- **🔐 Authentication**: Secure authentication powered by Supabase Auth
+- **📱 Responsive Design**: Beautiful UI that works on desktop and mobile
+- **🎯 Smart Discover**: See recently added and trending documents
+- **⚡ Fast**: Built with Next.js 16 App Router and React Server Components
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- Node.js 18+ or Bun
+- A Supabase account ([Create one free](https://supabase.com))
+- pnpm (recommended) or npm
+
+### Installation
+
+1. **Clone the repository**
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone <your-repo-url>
+cd biust-insight-project
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. **Install dependencies**
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm install
+# or
+npm install
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+3. **Set up Supabase**
 
-## Learn More
+   a. Create a new project at [supabase.com](https://supabase.com)
+   
+   b. Go to **Project Settings > API** and copy:
+      - Project URL
+      - `anon` public key
+      - `service_role` secret key (⚠️ keep this secure!)
 
-To learn more about Next.js, take a look at the following resources:
+   c. Run the migration script:
+      - Open **SQL Editor** in your Supabase dashboard
+      - Copy the contents of `supabase/migrations/0001_init.sql`
+      - Paste and run it
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+4. **Configure environment variables**
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+# Copy the example file
+cp .env.example .env.local
 
-## Deploy on Vercel
+# Edit .env.local with your values
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Your `.env.local` should look like:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+ADMIN_EMAILS=admin@biust.ac.bw,maintainer@example.com
+DOWNLOAD_URL_EXPIRY=300
+```
 
-dfafds
+5. **Seed the database**
+
+```bash
+# Seed subjects and courses
+pnpm seed
+
+# Optional: Import legacy Drive links
+pnpm seed -- --import-legacy
+
+# Optional: Upload files from a folder
+pnpm seed -- --upload ./path-to-pdfs
+
+# Test before running (dry-run mode)
+pnpm seed -- --dry-run --upload ./path-to-pdfs
+```
+
+6. **Run the development server**
+
+```bash
+pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+## 📖 Project Structure
+
+```
+biust-insight-project/
+├── app/                      # Next.js App Router
+│   ├── actions/              # Server actions
+│   │   ├── catalog.ts        # Browse & subject data
+│   │   ├── discover.ts       # Discover section data
+│   │   ├── download.ts       # File downloads (signed URLs)
+│   │   ├── search.ts         # Full-text search
+│   │   └── upload.ts         # Document uploads
+│   ├── auth/                 # Auth routes (callback, sign-out)
+│   ├── browse/               # Browse page
+│   ├── login/                # Login page
+│   ├── error.tsx             # Global error boundary
+│   ├── loading.tsx           # Global loading state
+│   ├── not-found.tsx         # 404 page
+│   ├── layout.tsx            # Root layout
+│   └── page.tsx              # Home page
+├── components/               # React components
+│   ├── ui/                   # shadcn/ui components
+│   ├── sidebar/              # Sidebar components
+│   ├── AppSidebar.tsx        # Main navigation sidebar
+│   ├── DiscoverSection.tsx   # Home discover section
+│   ├── SearchBar.tsx         # Search interface
+│   ├── SearchResults.tsx     # Search results display
+│   └── UploadModal.tsx       # Upload dialog
+├── lib/                      # Utilities
+│   ├── types.ts              # TypeScript types
+│   └── utils.ts              # Helper functions
+├── utils/supabase/           # Supabase client utilities
+│   ├── client.ts             # Client-side Supabase
+│   ├── server.ts             # Server-side Supabase
+│   ├── middleware.ts         # Auth middleware logic
+│   └── env.ts                # Environment validation
+├── scripts/                  # Database scripts
+│   └── seed-supabase.mjs     # Seeding script
+├── supabase/migrations/      # Database migrations
+│   └── 0001_init.sql         # Initial schema
+├── middleware.ts             # Route middleware
+└── .env.local                # Environment variables (not in git)
+```
+
+## 🔑 Admin Setup
+
+To upload documents, users must be designated as admins.
+
+### Option 1: Email-based (Recommended for testing)
+
+Add admin emails to `.env.local`:
+
+```env
+ADMIN_EMAILS=admin@biust.ac.bw,maintainer@example.com
+```
+
+### Option 2: Role-based (Production)
+
+Set `role: 'admin'` in user metadata via Supabase Dashboard:
+
+1. Go to **Authentication > Users**
+2. Select a user
+3. Scroll to **User Metadata** (raw JSON)
+4. Add: `{"role": "admin"}`
+5. Save
+
+See [ADMIN_SETUP.md](./ADMIN_SETUP.md) for detailed instructions.
+
+## 🗂️ Database Schema
+
+### Tables
+
+- **subjects**: Subject categories (Computer Science, Math, etc.)
+- **courses**: Individual courses (ALSS 101, COMP 231, etc.)
+- **documents**: Course materials (exams, notes, assignments, etc.)
+
+### Storage
+
+- **course-content** bucket: Private storage for uploaded files
+- Access via signed URLs (default: 5 min expiry)
+
+### Security
+
+- Row Level Security (RLS) enabled on all tables
+- Authenticated users can read
+- Only admins can upload/modify
+
+## 🔧 Available Scripts
+
+```bash
+# Development
+pnpm dev          # Start dev server (port 3000)
+pnpm build        # Build for production
+pnpm start        # Start production server
+
+# Database
+pnpm seed         # Seed subjects & courses
+pnpm seed -- --import-legacy    # Import legacy Drive links
+pnpm seed -- --upload ./folder  # Bulk upload files
+pnpm seed -- --dry-run          # Preview changes
+
+# Code Quality
+pnpm lint         # Run ESLint
+```
+
+## 🎨 Tech Stack
+
+- **Framework**: [Next.js 16](https://nextjs.org) (App Router)
+- **Language**: [TypeScript](https://www.typescriptlang.org)
+- **Styling**: [Tailwind CSS](https://tailwindcss.com)
+- **UI Components**: [shadcn/ui](https://ui.shadcn.com)
+- **Database & Auth**: [Supabase](https://supabase.com)
+- **Icons**: [Lucide React](https://lucide.dev)
+- **Toast Notifications**: [Sonner](https://sonner.emilkowal.ski)
+
+## 📝 Usage
+
+### Searching
+
+1. Use the search bar on the home page
+2. Toggle between **Papers** (exams, supplementary) and **Questions** (tests, quizzes)
+3. Search by document title, course code, or keywords
+4. Click a result to download
+
+### Browsing
+
+1. Click **Browse** in the sidebar
+2. Expand subject groups to see courses
+3. Click a course to see all documents
+4. Download directly from the list
+
+### Uploading (Admin only)
+
+1. Click **Upload** in the sidebar
+2. Drag & drop or select a file
+3. Enter:
+   - Module code (e.g., `ALSS 101`)
+   - Title (optional, defaults to filename)
+   - Category (exam, test, notes, etc.)
+   - Year (optional)
+4. Click **Upload**
+
+## 🔒 Security Notes
+
+- Never commit `.env.local` to version control
+- Keep `SUPABASE_SERVICE_ROLE_KEY` secret (server-side only)
+- Supabase RLS policies enforce all access control
+- File downloads use short-lived signed URLs
+
+## 🐛 Troubleshooting
+
+### "Supabase is not configured yet"
+
+- Check `.env.local` exists and has valid keys
+- Restart the dev server after changing `.env.local`
+
+### "No subject with prefix X exists yet"
+
+- Run `pnpm seed` to populate subjects
+- Check the prefix matches a subject in `SUBJECTS` (scripts/seed-supabase.mjs)
+
+### Upload fails with "permission denied"
+
+- Verify your email is in `ADMIN_EMAILS` or user has `role: 'admin'` metadata
+- Check storage bucket policies in Supabase Dashboard
+
+### Search returns no results
+
+- Ensure documents exist in the database
+- Check RLS policies allow authenticated reads
+- Verify full-text search index exists (migration should create it)
+
+## 🚢 Deployment
+
+### Vercel (Recommended)
+
+1. Push your code to GitHub
+2. Import your repo at [vercel.com](https://vercel.com)
+3. Add environment variables in project settings
+4. Deploy
+
+### Other Platforms
+
+Works on any platform supporting Next.js:
+- Netlify
+- Railway
+- AWS Amplify
+- Self-hosted with Node.js
+
+## 🤝 Contributing
+
+Contributions are welcome! Please:
+
+1. Fork the repository
+2. Create a feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 🙏 Acknowledgments
+
+- Built for the BIUST community
+- Powered by open-source technologies
+- UI components from [shadcn/ui](https://ui.shadcn.com)
+
+## 📧 Contact
+
+For questions or support, contact the maintainers or open an issue on GitHub.
+
+---
+
+Made with ❤️ for BIUST students

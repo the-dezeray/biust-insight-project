@@ -1,48 +1,9 @@
 'use client';
 
-import { FileText, Video, TrendingUp, Sparkles } from 'lucide-react';
-
-interface DiscoverItem {
-  id: number;
-  title: string;
-  module?: string;
-  type: string;
-  date?: string;
-  link: string;
-}
-
-interface DiscoverData {
-  whatsNew: DiscoverItem[];
-  recentDocuments: DiscoverItem[];
-  videos: DiscoverItem[];
-  trending: DiscoverItem[];
-}
-
-// This would typically come from an API or JSON file
-const discoverData: DiscoverData = {
-  whatsNew: [
-    { id: 1, title: "New CSI 311 Past Papers Added", type: "announcement", date: "Nov 28", link: "#" },
-    { id: 2, title: "Physics Lab Manual Updated", type: "update", date: "Nov 27", link: "#" },
-    { id: 3, title: "Math 201 Solutions Available", type: "announcement", date: "Nov 26", link: "#" },
-  ],
-  recentDocuments: [
-    { id: 1, title: "Database Systems Final 2024", module: "CSI 321", type: "exam", link: "#" },
-    { id: 2, title: "Calculus II Mid-Semester", module: "MAT 201", type: "test", link: "#" },
-    { id: 3, title: "Operating Systems Notes", module: "CSI 341", type: "notes", link: "#" },
-    { id: 4, title: "Physics Mechanics Lab Report", module: "PHY 111", type: "lab", link: "#" },
-  ],
-  videos: [
-    { id: 1, title: "Data Structures Explained", module: "CSI 211", type: "lecture", link: "#" },
-    { id: 2, title: "Linear Algebra Tutorial", module: "MAT 121", type: "tutorial", link: "#" },
-    { id: 3, title: "Chemistry Lab Safety", module: "CHE 101", type: "guide", link: "#" },
-  ],
-  trending: [
-    { id: 1, title: "Software Engineering Final", module: "CSI 431", type: "exam", link: "#" },
-    { id: 2, title: "Statistics Formulas Sheet", module: "STA 121", type: "notes", link: "#" },
-    { id: 3, title: "Network Security Notes", module: "CSI 421", type: "notes", link: "#" },
-    { id: 4, title: "Algorithms Past Paper 2023", module: "CSI 311", type: "exam", link: "#" },
-  ],
-};
+import { useEffect, useState } from 'react';
+import { FileText, TrendingUp, Loader2, Download } from 'lucide-react';
+import { getDiscoverData, type DiscoverDocument } from '@/app/actions/discover';
+import { getDocumentDownloadUrl } from '@/app/actions/download';
 
 function SectionHeader({ icon: Icon, title, color }: { icon: React.ElementType; title: string; color: string }) {
   return (
@@ -53,87 +14,145 @@ function SectionHeader({ icon: Icon, title, color }: { icon: React.ElementType; 
   );
 }
 
-function ItemCard({ item, showModule = true }: { item: DiscoverItem; showModule?: boolean }) {
-  return (
-    <a
-      href={item.link}
-      className="block p-2 bg-white rounded border border-gray-200 hover:border-teal-500 hover:bg-teal-50 transition-colors"
-    >
-      <h4 className="text-sm font-medium text-gray-900 truncate">{item.title}</h4>
-      <p className="text-xs text-gray-500 mt-0.5 truncate">
-        {showModule && item.module ? `${item.module} • ` : ''}{item.type}{item.date ? ` • ${item.date}` : ''}
-      </p>
-    </a>
-  );
-}
+function DocumentCard({ doc }: { doc: DiscoverDocument }) {
+  const [isDownloading, setIsDownloading] = useState(false);
 
-function VideoCard({ item }: { item: DiscoverItem }) {
+  const handleDownload = async () => {
+    setIsDownloading(true);
+    try {
+      const result = await getDocumentDownloadUrl(doc.id);
+      if (result.error || !result.data) return;
+      window.open(result.data, '_blank', 'noopener,noreferrer');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const formatDate = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffTime = Math.abs(now.getTime() - date.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays} days ago`;
+    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
   return (
-    <a
-      href={item.link}
-      className="block p-2 bg-white rounded border border-gray-200 hover:border-purple-500 hover:bg-purple-50 transition-colors"
-    >
-      <div className="flex items-center gap-2">
-        <div className="w-8 h-8 bg-purple-100 rounded flex items-center justify-center flex-shrink-0">
-          <Video size={14} className="text-purple-600" />
-        </div>
+    <div className="block p-3 bg-white rounded-lg border border-gray-200 hover:border-teal-400 hover:shadow-md transition-all group">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <h4 className="text-sm font-medium text-gray-900 truncate">{item.title}</h4>
-          <p className="text-xs text-gray-500 truncate">{item.module} • {item.type}</p>
+          <h4 className="text-sm font-medium text-gray-900 truncate group-hover:text-teal-700 transition-colors">
+            {doc.title}
+          </h4>
+          <p className="text-xs text-gray-500 mt-1 truncate">
+            {doc.module} • {doc.category}{doc.year ? ` • ${doc.year}` : ''}
+          </p>
+          <p className="text-xs text-gray-400 mt-0.5">
+            {formatDate(doc.created_at)}
+          </p>
         </div>
+        <button
+          onClick={handleDownload}
+          disabled={isDownloading}
+          className="shrink-0 p-1.5 rounded-md bg-teal-50 text-teal-600 hover:bg-teal-100 disabled:opacity-60 transition-colors"
+          title="Download"
+        >
+          {isDownloading ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <Download size={14} />
+          )}
+        </button>
       </div>
-    </a>
+    </div>
   );
 }
 
 export default function DiscoverSection() {
+  const [data, setData] = useState<{ recentDocuments: DiscoverDocument[]; trendingDocuments: DiscoverDocument[] }>({
+    recentDocuments: [],
+    trendingDocuments: [],
+  });
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    getDiscoverData().then((result) => {
+      if (cancelled) return;
+      setIsLoading(false);
+      if (result.error) {
+        setError(result.error);
+      } else if (result.data) {
+        setData(result.data);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (isLoading) {
+    return (
+      <div className="mt-8 flex items-center justify-center py-12">
+        <Loader2 className="animate-spin text-teal-600" size={32} />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="mt-8 p-4 bg-red-50 border border-red-200 rounded-lg">
+        <p className="text-sm text-red-600">Failed to load discover content: {error}</p>
+      </div>
+    );
+  }
+
+  const hasNoData = data.recentDocuments.length === 0 && data.trendingDocuments.length === 0;
+
+  if (hasNoData) {
+    return (
+      <div className="mt-8 p-8 text-center">
+        <FileText size={48} className="mx-auto text-gray-300 mb-3" />
+        <h3 className="text-lg font-medium text-gray-600 mb-2">No documents yet</h3>
+        <p className="text-sm text-gray-500">
+          Start by uploading your first document using the upload button in the sidebar.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-8 space-y-6">
-      {/* What's New */}
-      <div>
-        <SectionHeader icon={Sparkles} title="What's New" color="text-amber-500" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          {discoverData.whatsNew.map((item) => (
-            <div
-              key={item.id}
-              className="p-2 bg-gradient-to-r from-amber-50 to-orange-50 rounded border border-amber-200 hover:border-amber-400 transition-colors cursor-pointer"
-            >
-              <h4 className="text-sm font-medium text-gray-900">{item.title}</h4>
-              <p className="text-xs text-amber-600 mt-0.5">{item.date}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* Recently Added Documents */}
-      <div>
-        <SectionHeader icon={FileText} title="Recently Added" color="text-teal-600" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          {discoverData.recentDocuments.map((item) => (
-            <ItemCard key={item.id} item={item} />
-          ))}
+      {data.recentDocuments.length > 0 && (
+        <div>
+          <SectionHeader icon={FileText} title="Recently Added" color="text-teal-600" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            {data.recentDocuments.slice(0, 4).map((doc) => (
+              <DocumentCard key={doc.id} doc={doc} />
+            ))}
+          </div>
         </div>
-      </div>
-
-      {/* Videos */}
-      <div>
-        <SectionHeader icon={Video} title="Released Videos" color="text-purple-600" />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          {discoverData.videos.map((item) => (
-            <VideoCard key={item.id} item={item} />
-          ))}
-        </div>
-      </div>
+      )}
 
       {/* Trending Now */}
-      <div>
-        <SectionHeader icon={TrendingUp} title="Trending Now" color="text-rose-500" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          {discoverData.trending.map((item) => (
-            <ItemCard key={item.id} item={item} />
-          ))}
+      {data.trendingDocuments.length > 0 && (
+        <div>
+          <SectionHeader icon={TrendingUp} title="Trending Now" color="text-rose-500" />
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            {data.trendingDocuments.slice(0, 4).map((doc) => (
+              <DocumentCard key={doc.id} doc={doc} />
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

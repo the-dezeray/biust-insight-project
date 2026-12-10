@@ -20,6 +20,11 @@ const args = process.argv.slice(2);
 const importLegacy = args.includes('--import-legacy');
 const uploadIdx = args.indexOf('--upload');
 const uploadDir = uploadIdx !== -1 ? args[uploadIdx + 1] : null;
+const dryRun = args.includes('--dry-run');
+
+if (dryRun) {
+  console.log('🔍 Running in DRY RUN mode - no changes will be made\n');
+}
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 // Prefer the service role key; fall back to anon key (requires permissive RLS).
@@ -28,11 +33,16 @@ const SUPABASE_KEY =
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
   console.error(
-    'Missing Supabase credentials. Set NEXT_PUBLIC_SUPABASE_URL and ' +
+    '❌ Missing Supabase credentials. Set NEXT_PUBLIC_SUPABASE_URL and ' +
       '(preferably) SUPABASE_SERVICE_ROLE_KEY in .env.local.',
   );
+  console.error('\nPlease check your .env.local file and ensure it contains:');
+  console.error('  - NEXT_PUBLIC_SUPABASE_URL');
+  console.error('  - SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY)');
   process.exit(1);
 }
+
+console.log('✅ Supabase credentials found');
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
@@ -53,6 +63,14 @@ const SUBJECTS = [
   { id: 'academic-literacy', name: 'Academic Literacy', prefix: 'ALSS', icon: 'BookOpen', description: 'Academic language and study skills', color: 'bg-rose-50 text-rose-700 border-rose-200', sort_order: 10 },
 ];
 
+const stats = {
+  subjectsCreated: 0,
+  coursesCreated: 0,
+  documentsCreated: 0,
+  documentsSkipped: 0,
+  errors: 0,
+};
+
 function detectCategory(title) {
   const t = title.toLowerCase();
   if (t.includes('supplementary')) return 'supplementary';
@@ -66,127 +84,221 @@ function detectCategory(title) {
 }
 
 async function upsertCourse(prefix, moduleCode, college = '') {
-  const { data: subject } = await supabase
-    .from('subjects')
-    .select('id')
-    .eq('prefix', prefix)
-    .maybeSingle();
+  try {
+    const { data: subject, error: subjectError } = await supabase
+      .from('subjects')
+      .select('id')
+      .eq('prefix', prefix)
+      .maybeSingle();
 
-  if (!subject) {
-    console.warn(`  ! No subject for prefix "${prefix}", skipping ${moduleCode}`);
+    if (subjectError) {
+      console.warn(`  ⚠️  Database error looking up prefix "${prefix}": ${subjectError.message}`);
+      stats.errors++;
+      return null;
+    }
+
+    if (!subject) {
+      console.warn(`  ⚠️  No subject found for prefix "${prefix}", skipping ${moduleCode}`);
+      return null;
+    }
+
+    const { data: existing, error: existingError } = await supabase
+      .from('courses')
+      .select('id')
+      .eq('code', moduleCode)
+      .maybeSingle();
+
+    if (existingError) {
+      console.warn(`  ⚠️  Error checking existing course ${moduleCode}: ${existingError.message}`);
+      stats.errors++;
+      return null;
+    }
+
+    if (existing) return existing.id;
+
+    if (dryRun) {
+      console.log(`  [DRY RUN] Would create course: ${moduleCode}`);
+      return -1; // fake ID for dry run
+    }
+
+    const { data: created, error } = await supabase
+      .from('courses')
+      .insert({
+        subject_id: subject.id,
+        code: moduleCode,
+        title: `${moduleCode} Resources`,
+        college,
+      })
+      .select('id')
+      .single();
+
+    if (error) {
+      console.warn(`  ⚠️  Could not create course ${moduleCode}: ${error.message}`);
+      stats.errors++;
+      return null;
+    }
+
+    stats.coursesCreated++;
+    return created.id;
+  } catch (err) {
+    console.error(`  ❌ Unexpected error in upsertCourse: ${err.message}`);
+    stats.errors++;
     return null;
   }
-
-  const { data: existing } = await supabase
-    .from('courses')
-    .select('id')
-    .eq('code', moduleCode)
-    .maybeSingle();
-  if (existing) return existing.id;
-
-  const { data: created, error } = await supabase
-    .from('courses')
-    .insert({
-      subject_id: subject.id,
-      code: moduleCode,
-      title: `${moduleCode} Resources`,
-      college,
-    })
-    .select('id')
-    .single();
-
-  if (error) {
-    console.warn(`  ! Could not create course ${moduleCode}: ${error.message}`);
-    return null;
-  }
-  return created.id;
 }
 
 async function insertDocument(courseId, { title, category, year, filePath, fileType }) {
-  const { data: existing } = await supabase
-    .from('documents')
-    .select('id')
-    .eq('course_id', courseId)
-    .eq('title', title)
-    .maybeSingle();
-  if (existing) {
-    console.log(`  = Already exists: "${title}"`);
+  try {
+    const { data: existing, error: existingError } = await supabase
+      .from('documents')
+      .select('id')
+      .eq('course_id', courseId)
+      .eq('title', title)
+      .maybeSingle();
+
+    if (existingError) {
+      console.warn(`  ⚠️  Error checking existing document: ${existingError.message}`);
+      stats.errors++;
+      return null;
+    }
+
+    if (existing) {
+      console.log(`  ⏭️  Already exists: "${title}"`);
+      stats.documentsSkipped++;
+      return null;
+    }
+
+    if (dryRun) {
+      console.log(`  [DRY RUN] Would insert: "${title}" (${category}${year ? `, ${year}` : ''})`);
+      return -1;
+    }
+
+    const { data, error } = await supabase
+      .from('documents')
+      .insert({
+        course_id: courseId,
+        title,
+        category,
+        year,
+        file_path: filePath,
+        file_type: fileType ?? null,
+      })
+      .select('id')
+      .single();
+
+    if (error) {
+      console.warn(`  ⚠️  Failed to insert "${title}": ${error.message}`);
+      stats.errors++;
+      return null;
+    }
+
+    console.log(`  ✅ Inserted "${title}" (${category}${year ? `, ${year}` : ''})`);
+    stats.documentsCreated++;
+    return data.id;
+  } catch (err) {
+    console.error(`  ❌ Unexpected error in insertDocument: ${err.message}`);
+    stats.errors++;
     return null;
   }
-
-  const { data, error } = await supabase
-    .from('documents')
-    .insert({
-      course_id: courseId,
-      title,
-      category,
-      year,
-      file_path: filePath,
-      file_type: fileType ?? null,
-    })
-    .select('id')
-    .single();
-
-  if (error) {
-    console.warn(`  ! Failed to insert "${title}": ${error.message}`);
-    return null;
-  }
-  console.log(`  + Inserted "${title}" (${category}${year ? `, ${year}` : ''})`);
-  return data.id;
 }
 
 async function seedSubjects() {
-  console.log('Seeding subjects...');
-  const { error } = await supabase.from('subjects').upsert(SUBJECTS, { onConflict: 'id' });
-  if (error) throw new Error(`Subject seed failed: ${error.message}`);
-  console.log(`  + ${SUBJECTS.length} subjects ready.`);
+  console.log('\n📚 Seeding subjects...');
+  
+  if (dryRun) {
+    console.log(`  [DRY RUN] Would upsert ${SUBJECTS.length} subjects`);
+    return;
+  }
+
+  try {
+    const { error } = await supabase.from('subjects').upsert(SUBJECTS, { onConflict: 'id' });
+    if (error) throw new Error(`Subject seed failed: ${error.message}`);
+    console.log(`  ✅ ${SUBJECTS.length} subjects ready.`);
+    stats.subjectsCreated = SUBJECTS.length;
+  } catch (err) {
+    console.error(`  ❌ Failed to seed subjects: ${err.message}`);
+    stats.errors++;
+    throw err;
+  }
 }
 
 async function importLegacyDocuments() {
   const legacyPath = path.join(process.cwd(), 'public', 'data', 'alss.json');
   if (!fs.existsSync(legacyPath)) {
-    console.log('--import-legacy: public/data/alss.json not found, skipping.');
+    console.log('\n⏭️  --import-legacy: public/data/alss.json not found, skipping.');
     return;
   }
 
-  console.log('Importing legacy documents (Drive links kept as external URLs)...');
-  const raw = JSON.parse(fs.readFileSync(legacyPath, 'utf-8'));
-  const documents = raw.documents ?? [];
+  console.log('\n📄 Importing legacy documents (Drive links kept as external URLs)...');
+  
+  try {
+    const raw = JSON.parse(fs.readFileSync(legacyPath, 'utf-8'));
+    const documents = raw.documents ?? [];
+    console.log(`  Found ${documents.length} legacy documents`);
 
-  for (const doc of documents) {
-    const codeMatch = String(doc.module).toUpperCase().match(/^([A-Z]{2,5})\s*(\d{1,4}[A-Z]?)$/);
-    if (!codeMatch) continue;
+    let processed = 0;
+    for (const doc of documents) {
+      const codeMatch = String(doc.module).toUpperCase().match(/^([A-Z]{2,5})\s*(\d{1,4}[A-Z]?)$/);
+      if (!codeMatch) {
+        console.warn(`  ⚠️  Invalid module code: ${doc.module}`);
+        continue;
+      }
 
-    const [, prefix, number] = codeMatch;
-    const moduleCode = `${prefix} ${number}`;
-    const courseId = await upsertCourse(prefix, moduleCode);
-    if (!courseId) continue;
+      const [, prefix, number] = codeMatch;
+      const moduleCode = `${prefix} ${number}`;
+      const courseId = await upsertCourse(prefix, moduleCode);
+      if (!courseId) continue;
 
-    await insertDocument(courseId, {
-      title: doc.title,
-      category: detectCategory(`${doc.category} ${doc.title}`),
-      year: doc.year ?? null,
-      filePath: doc.link,
-      fileType: doc.link.includes('/presentation/') ? 'pptx' : 'pdf',
-    });
+      await insertDocument(courseId, {
+        title: doc.title,
+        category: detectCategory(`${doc.category} ${doc.title}`),
+        year: doc.year ?? null,
+        filePath: doc.link,
+        fileType: doc.link.includes('/presentation/') ? 'pptx' : 'pdf',
+      });
+
+      processed++;
+      if (processed % 10 === 0) {
+        console.log(`  Progress: ${processed}/${documents.length}`);
+      }
+    }
+
+    console.log(`  ✅ Processed ${processed} legacy documents`);
+  } catch (err) {
+    console.error(`  ❌ Error importing legacy documents: ${err.message}`);
+    stats.errors++;
   }
 }
 
 async function uploadFolder(dir) {
   const resolved = path.resolve(process.cwd(), dir);
   if (!fs.existsSync(resolved)) {
-    console.error(`Upload folder not found: ${resolved}`);
+    console.error(`❌ Upload folder not found: ${resolved}`);
     process.exit(1);
   }
 
-  console.log(`Uploading files from ${resolved}...`);
-  const files = fs.readdirSync(resolved).filter((f) => fs.statSync(path.join(resolved, f)).isFile());
+  if (!fs.statSync(resolved).isDirectory()) {
+    console.error(`❌ Path is not a directory: ${resolved}`);
+    process.exit(1);
+  }
+
+  console.log(`\n📤 Uploading files from ${resolved}...`);
+  const files = fs.readdirSync(resolved).filter((f) => {
+    const fullPath = path.join(resolved, f);
+    return fs.statSync(fullPath).isFile();
+  });
+
+  console.log(`  Found ${files.length} files`);
+
+  let processed = 0;
+  let skipped = 0;
 
   for (const fileName of files) {
     // Convention: "<MODULE CODE> - <Title>.<ext>"
     const match = fileName.match(/^([A-Za-z]{2,5}\s*\d{1,4}[A-Z]?)\s*-\s*(.+)\.([A-Za-z0-9]+)$/);
     if (!match) {
-      console.warn(`  ! Skipping "${fileName}" - expected "<MODULE CODE> - <Title>.<ext>"`);
+      console.warn(`  ⚠️  Skipping "${fileName}" - expected "<MODULE CODE> - <Title>.<ext>"`);
+      skipped++;
       continue;
     }
 
@@ -201,15 +313,27 @@ async function uploadFolder(dir) {
     if (!courseId) continue;
 
     const storagePath = `${moduleCode}/${Date.now()}-${fileName.replace(/[^a-zA-Z0-9._ -]/g, '')}`;
-    const body = fs.readFileSync(path.join(resolved, fileName));
 
-    const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storagePath, body, {
-      contentType: `application/${ext.toLowerCase() === 'pdf' ? 'pdf' : 'octet-stream'}`,
-      upsert: false,
-    });
-    if (uploadError) {
-      console.warn(`  ! Storage upload failed for "${fileName}": ${uploadError.message}`);
-      continue;
+    if (!dryRun) {
+      try {
+        const body = fs.readFileSync(path.join(resolved, fileName));
+        const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storagePath, body, {
+          contentType: `application/${ext.toLowerCase() === 'pdf' ? 'pdf' : 'octet-stream'}`,
+          upsert: false,
+        });
+        
+        if (uploadError) {
+          console.warn(`  ⚠️  Storage upload failed for "${fileName}": ${uploadError.message}`);
+          stats.errors++;
+          continue;
+        }
+      } catch (err) {
+        console.error(`  ❌ Error reading/uploading file "${fileName}": ${err.message}`);
+        stats.errors++;
+        continue;
+      }
+    } else {
+      console.log(`  [DRY RUN] Would upload: ${fileName} -> ${storagePath}`);
     }
 
     await insertDocument(courseId, {
@@ -219,11 +343,56 @@ async function uploadFolder(dir) {
       filePath: storagePath,
       fileType: ext.toLowerCase(),
     });
+
+    processed++;
+    if (processed % 5 === 0) {
+      console.log(`  Progress: ${processed}/${files.length - skipped} (${skipped} skipped)`);
+    }
+  }
+
+  console.log(`  ✅ Processed ${processed} files, skipped ${skipped}`);
+}
+
+function printStats() {
+  console.log('\n' + '='.repeat(50));
+  console.log('📊 SEEDING SUMMARY');
+  console.log('='.repeat(50));
+  console.log(`Subjects created:  ${stats.subjectsCreated}`);
+  console.log(`Courses created:   ${stats.coursesCreated}`);
+  console.log(`Documents created: ${stats.documentsCreated}`);
+  console.log(`Documents skipped: ${stats.documentsSkipped}`);
+  console.log(`Errors:            ${stats.errors}`);
+  console.log('='.repeat(50));
+}
+
+async function verifyConnection() {
+  console.log('\n🔌 Verifying database connection...');
+  try {
+    const { data, error } = await supabase.from('subjects').select('count', { count: 'exact', head: true });
+    if (error) throw error;
+    console.log('✅ Database connection successful');
+    return true;
+  } catch (err) {
+    console.error(`❌ Database connection failed: ${err.message}`);
+    console.error('\nPlease ensure:');
+    console.error('  1. Your Supabase credentials in .env.local are correct');
+    console.error('  2. You have run the migration script (supabase/migrations/0001_init.sql)');
+    console.error('  3. Your network connection is stable');
+    return false;
   }
 }
 
 async function main() {
   try {
+    console.log('🚀 BIUST Insight Database Seeding Tool');
+    console.log('='.repeat(50));
+
+    // Verify connection first
+    const connected = await verifyConnection();
+    if (!connected) {
+      process.exit(1);
+    }
+
     await seedSubjects();
 
     if (importLegacy) await importLegacyDocuments();
@@ -231,14 +400,25 @@ async function main() {
     if (uploadDir) await uploadFolder(uploadDir);
 
     if (!importLegacy && !uploadDir) {
-      console.log('\nMetadata seeded. Next steps:');
-      console.log('  - Import old Drive links:        pnpm seed -- --import-legacy');
-      console.log('  - Upload fresh files from disk:  pnpm seed -- --upload ./my-pdfs');
+      console.log('\n✅ Metadata seeded successfully!');
+      console.log('\nNext steps:');
+      console.log('  • Import old Drive links:        pnpm seed -- --import-legacy');
+      console.log('  • Upload fresh files from disk:  pnpm seed -- --upload ./my-pdfs');
+      console.log('  • Test changes first:            pnpm seed -- --dry-run --upload ./my-pdfs');
     }
 
-    console.log('\nDone.');
+    printStats();
+    
+    if (stats.errors > 0) {
+      console.log('\n⚠️  Seeding completed with errors. Please review the messages above.');
+      process.exit(1);
+    }
+
+    console.log('\n✅ Seeding completed successfully!');
   } catch (err) {
-    console.error(err);
+    console.error('\n❌ Fatal error:', err.message);
+    console.error(err.stack);
+    printStats();
     process.exit(1);
   }
 }
