@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { GraduationCap, Loader2, LogIn, UserPlus } from 'lucide-react';
+import { GraduationCap, Loader2, LogIn, Mail, UserPlus } from 'lucide-react';
 import { createClient } from '@/utils/supabase/client';
 
 function LoginForm() {
@@ -10,7 +10,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get('next') ?? '/';
 
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -29,6 +29,21 @@ function LoginForm() {
         'Supabase is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local.',
       );
       setIsLoading(false);
+      return;
+    }
+
+    if (mode === 'reset') {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/reset-password')}`,
+      });
+      setIsLoading(false);
+      if (error) {
+        setError(error.message);
+        return;
+      }
+      setNotice(
+        'If an account exists for that email, a password reset link is on its way. Check your inbox.',
+      );
       return;
     }
 
@@ -81,22 +96,40 @@ function LoginForm() {
         />
       </div>
 
-      <div>
-        <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
-          Password
-        </label>
-        <input
-          id="password"
-          type="password"
-          required
-          minLength={6}
-          autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="••••••••"
-          className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-900 placeholder-gray-400 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 transition-all"
-        />
-      </div>
+      {mode !== 'reset' && (
+        <div>
+          <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
+            Password
+          </label>
+          <input
+            id="password"
+            type="password"
+            required
+            minLength={6}
+            autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="••••••••"
+            className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-900 placeholder-gray-400 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 transition-all"
+          />
+        </div>
+      )}
+
+      {mode === 'signin' && (
+        <div className="text-right">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('reset');
+              setError(null);
+              setNotice(null);
+            }}
+            className="text-sm text-gray-500 hover:text-teal-600 transition-colors"
+          >
+            Forgot password?
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-600">
@@ -118,10 +151,12 @@ function LoginForm() {
           <Loader2 size={18} className="animate-spin" />
         ) : mode === 'signin' ? (
           <LogIn size={18} />
-        ) : (
+        ) : mode === 'signup' ? (
           <UserPlus size={18} />
+        ) : (
+          <Mail size={18} />
         )}
-        {mode === 'signin' ? 'Sign In' : 'Create Account'}
+        {mode === 'signin' ? 'Sign In' : mode === 'signup' ? 'Create Account' : 'Send Reset Link'}
       </button>
 
       <button
