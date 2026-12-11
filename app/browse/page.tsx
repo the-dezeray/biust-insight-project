@@ -238,7 +238,7 @@ export default function BrowsePage() {
               {!isLoading && (
                 <div className="bg-white rounded-2xl shadow-lg border border-gray-200/60 p-8">
                   <h3 className="text-xl font-bold text-gray-900 mb-6 text-center">Platform Statistics</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                     <div className="text-center p-4 rounded-xl bg-gradient-to-br from-teal-50 to-teal-100 border border-teal-200">
                       <div className="text-3xl font-bold text-teal-700 mb-2">
                         {subjectGroups.reduce((sum, subject) => sum + subject.totalEntries, 0)}
@@ -254,10 +254,6 @@ export default function BrowsePage() {
                         {subjectGroups.reduce((sum, subject) => sum + subject.courses.length, 0)}
                       </div>
                       <div className="text-sm font-medium text-purple-600">Courses</div>
-                    </div>
-                    <div className="text-center p-4 rounded-xl bg-gradient-to-br from-green-50 to-green-100 border border-green-200">
-                      <div className="text-3xl font-bold text-green-700 mb-2">1.2k</div>
-                      <div className="text-sm font-medium text-green-600">Downloads</div>
                     </div>
                   </div>
                 </div>

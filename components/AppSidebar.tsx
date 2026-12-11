@@ -1,12 +1,13 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarFooter } from "@/components/ui/sidebar";
-import { User, Loader2 } from 'lucide-react';
+import { User, Loader2, LogOut } from 'lucide-react';
 import { navigationItems } from '@/app/browse/NavigationItems';
 import { CollapsibleSubjectGroup } from '@/components/sidebar/CollapsibleSubjectGroup';
 import { useSubjectData } from '@/hooks/useSubjectData';
-import { toast } from "sonner";
+import { createClient } from '@/utils/supabase/client';
 
 interface AppSidebarProps {
   selectedCourse?: string | null;
@@ -18,6 +19,16 @@ export function AppSidebar({ selectedCourse, onCourseSelect, onUploadClick }: Ap
   const pathname = usePathname();
   const router = useRouter();
   const { subjectGroups, isLoading, error } = useSubjectData();
+  const [email, setEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = createClient();
+    if (!supabase) return;
+    supabase.auth
+      .getUser()
+      .then(({ data }) => setEmail(data.user?.email ?? null))
+      .catch(() => setEmail(null));
+  }, []);
 
   const handleCourseSelect = (courseCode: string) => {
     if (onCourseSelect) {
@@ -121,16 +132,28 @@ export function AppSidebar({ selectedCourse, onCourseSelect, onUploadClick }: Ap
       </SidebarContent>
 
       <SidebarFooter className="border-t border-gray-200/50 p-4 mt-auto">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton asChild className="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-gray-50 text-gray-700 hover:text-gray-900 transition-all duration-300 hover:shadow-sm">
-              <button onClick={() => toast("Will be implemented in the future")} className="flex items-center gap-3 w-full">
-                <User size={20} />
-                <span className="font-medium">Profile</span>
-              </button>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-3 px-2 py-2 min-w-0">
+            <div className="h-9 w-9 shrink-0 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center">
+              <User size={18} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-gray-900 truncate">
+                {email ?? 'Signed in'}
+              </p>
+              <p className="text-xs text-gray-500">Student account</p>
+            </div>
+          </div>
+          <form action="/auth/sign-out" method="post">
+            <button
+              type="submit"
+              className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-gray-600 hover:bg-red-50 hover:text-red-600 transition-colors"
+            >
+              <LogOut size={18} />
+              Sign out
+            </button>
+          </form>
+        </div>
       </SidebarFooter>
     </Sidebar>
   );
