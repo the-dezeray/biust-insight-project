@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Grid3x3, FileText, Calculator, Atom, FlaskConical, Binary, TrendingUp, Folder, BookOpen, Cpu, Zap, Earth, Download, Eye, Loader2 } from 'lucide-react';
 import { DocumentPreviewDialog } from '@/components/DocumentPreviewDialog';
@@ -95,13 +96,29 @@ function DocumentRow({ doc }: { doc: CourseDocument }) {
   );
 }
 
-export default function BrowsePage() {
-  const [selectedCourse, setSelectedCourse] = useState<string | null>(null);
+function BrowsePageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [selectedCourse, setSelectedCourse] = useState<string | null>(
+    searchParams.get('course'),
+  );
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const { subjectGroups, isLoading, error } = useSubjectData();
   const [documents, setDocuments] = useState<CourseDocument[]>([]);
   const [docsLoading, setDocsLoading] = useState(false);
   const [docsError, setDocsError] = useState<string | null>(null);
+
+  // Keep the selection in sync with the URL (e.g. browser back/forward).
+  useEffect(() => {
+    setSelectedCourse(searchParams.get('course'));
+  }, [searchParams]);
+
+  const handleCourseSelect = (courseCode: string) => {
+    setSelectedCourse(courseCode);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('course', courseCode);
+    router.replace(`/browse?${params.toString()}`, { scroll: false });
+  };
 
   useEffect(() => {
     if (!selectedCourse) {
@@ -133,7 +150,7 @@ export default function BrowsePage() {
       <div className="flex min-h-screen w-full bg-gradient-to-br from-slate-50 via-white to-teal-50/20 relative overflow-hidden">
         <AppSidebar 
           selectedCourse={selectedCourse} 
-          onCourseSelect={setSelectedCourse}
+          onCourseSelect={handleCourseSelect}
           onUploadClick={() => setIsUploadModalOpen(true)}
         />
 
@@ -299,6 +316,20 @@ export default function BrowsePage() {
         <UploadModal open={isUploadModalOpen} onOpenChange={setIsUploadModalOpen} />
       </div>
     </SidebarProvider>
+  );
+}
+
+export default function BrowsePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-teal-50/20">
+          <Loader2 className="animate-spin text-teal-600" size={32} />
+        </div>
+      }
+    >
+      <BrowsePageContent />
+    </Suspense>
   );
 }
 

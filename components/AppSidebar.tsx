@@ -34,9 +34,8 @@ export function AppSidebar({ selectedCourse, onCourseSelect, onUploadClick }: Ap
     if (onCourseSelect) {
       onCourseSelect(courseCode);
     } else {
-      // Default behavior: navigate to browse page
-      // We could pass the course code via query param if needed
-      router.push('/browse'); 
+      // Navigate to the browse page with the course preselected.
+      router.push(`/browse?course=${encodeURIComponent(courseCode)}`);
     }
   };
 
