@@ -27,24 +27,12 @@ function sanitizeSegment(value: string): string {
     .slice(0, 120);
 }
 
-async function requireAdmin(): Promise<ActionResult<{ userId: string }>> {
+async function requireUser(): Promise<ActionResult<{ userId: string }>> {
   const supabase = await createClient();
   if (!supabase) return { error: 'Supabase is not configured yet.' };
 
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return { error: 'Not signed in.' };
-
-  const allowedEmails = (process.env.ADMIN_EMAILS ?? '')
-    .split(',')
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-
-  const email = user.email?.toLowerCase() ?? '';
-  const isAdminRole = (user.user_metadata as Record<string, unknown> | null)?.role === 'admin';
-
-  if (!isAdminRole && (!email || !allowedEmails.includes(email))) {
-    return { error: 'You do not have permission to upload documents.' };
-  }
 
   return { data: { userId: user.id } };
 }
@@ -64,9 +52,9 @@ export async function uploadDocument(
     return { error: 'Supabase is not configured yet.' };
   }
 
-  const adminCheck = await requireAdmin();
-  if (adminCheck.error || !adminCheck.data) {
-    return { error: adminCheck.error };
+  const userCheck = await requireUser();
+  if (userCheck.error || !userCheck.data) {
+    return { error: userCheck.error };
   }
 
   const { file, moduleCode, title, category, year } = input;
@@ -86,8 +74,8 @@ export async function uploadDocument(
   const [, prefix, number] = codeMatch;
   const fullCode = `${prefix} ${number}`;
 
-  // Use the service-role client when available so uploads work even before
-  // the caller's account has been promoted to admin via user metadata.
+  // Prefer the service-role client so uploads work regardless of the caller's
+  // RLS permissions; fall back to their own session when it is not configured.
   const client = (await createAdminClient()) ?? (await createClient());
   if (!client) return { error: 'Supabase is not configured yet.' };
 
@@ -153,7 +141,7 @@ export async function uploadDocument(
       file_path: filePath,
       file_type: file.name.split('.').pop()?.toLowerCase() ?? null,
       file_size: file.size,
-      uploaded_by: adminCheck.data.userId,
+      uploaded_by: userCheck.data.userId,
     })
     .select('id')
     .single();

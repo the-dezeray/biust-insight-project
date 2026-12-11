@@ -1,5 +1,7 @@
 # Admin Management Guide
 
+> **Legacy:** Uploads are now open to every signed-in user, so admin setup is no longer required to upload documents. This guide is kept for deployments that still want to restrict uploads with custom RLS policies.
+
 This guide explains how to set up and manage admin users for BIUST Insight 4.2.
 
 ## Table of Contents
