@@ -270,14 +270,29 @@ pnpm lint         # Run ESLint
 
 ### Vercel (Recommended)
 
-1. Push your code to GitHub
-2. Import your repo at [vercel.com](https://vercel.com)
-3. Add environment variables in project settings
-4. Deploy
+1. Import the repository at [vercel.com/new](https://vercel.com/new).
+2. Select the branch you deploy from (`new-arc` until it is merged into `main`).
+3. Framework preset: **Next.js** (auto-detected). Build command `pnpm build`, install command `pnpm install`.
+4. Add the environment variables from `.env.example`:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `ADMIN_EMAILS`
+   - `DOWNLOAD_URL_EXPIRY`
+5. Deploy.
+6. In Supabase, go to **Authentication → URL Configuration** and add:
+   - Site URL: `https://<your-project>.vercel.app`
+   - Redirect URLs: `https://<your-project>.vercel.app/auth/callback`
+7. Run the migration and seed once against the production database:
+   ```bash
+   pnpm seed
+   ```
+
+Every push to the connected branch then deploys automatically.
 
 ### Other Platforms
 
-Works on any platform supporting Next.js:
+Works on any platform supporting Next.js (Node.js 20.9+):
 - Netlify
 - Railway
 - AWS Amplify
