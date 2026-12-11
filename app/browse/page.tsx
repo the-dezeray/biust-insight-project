@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Grid3x3, FileText, Calculator, Atom, FlaskConical, Binary, TrendingUp, Folder, BookOpen, Cpu, Zap, Earth, Download, Loader2 } from 'lucide-react';
+import { Grid3x3, FileText, Calculator, Atom, FlaskConical, Binary, TrendingUp, Folder, BookOpen, Cpu, Zap, Earth, Download, Eye, Loader2 } from 'lucide-react';
+import { DocumentPreviewDialog } from '@/components/DocumentPreviewDialog';
 import { useSubjectData } from '@/hooks/useSubjectData';
 import { getCourseDocuments } from '@/app/actions/catalog';
 import { getDocumentDownloadUrl } from '@/app/actions/download';
@@ -26,6 +27,8 @@ const iconMap: Record<string, any> = {
 
 function DocumentRow({ doc }: { doc: CourseDocument }) {
   const [isDownloading, setIsDownloading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const handleDownload = async () => {
     setIsDownloading(true);
@@ -38,27 +41,57 @@ function DocumentRow({ doc }: { doc: CourseDocument }) {
     }
   };
 
+  const handleView = async () => {
+    setPreviewOpen(true);
+    setPreviewUrl(null);
+    const result = await getDocumentDownloadUrl(doc.id);
+    if (result.error || !result.data) {
+      setPreviewOpen(false);
+      return;
+    }
+    setPreviewUrl(result.data);
+  };
+
   return (
-    <div className="flex items-center justify-between bg-white rounded-lg border border-gray-200 p-3 hover:border-teal-300 transition-colors">
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-gray-900 truncate">{doc.title}</p>
-        <p className="text-xs text-gray-500 capitalize">
-          {doc.category} {doc.year ? `• ${doc.year}` : ''}
-        </p>
+    <>
+      <div className="flex items-center justify-between bg-white rounded-lg border border-gray-200 p-3 hover:border-teal-300 transition-colors">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-gray-900 truncate">{doc.title}</p>
+          <p className="text-xs text-gray-500 capitalize">
+            {doc.category} {doc.year ? `• ${doc.year}` : ''}
+          </p>
+        </div>
+        <div className="ml-3 flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={handleView}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-gray-50 text-gray-700 hover:bg-gray-100 transition-colors"
+          >
+            <Eye size={13} />
+            View
+          </button>
+          <button
+            onClick={handleDownload}
+            disabled={isDownloading}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-teal-50 text-teal-700 hover:bg-teal-100 disabled:opacity-60 transition-colors"
+          >
+            {isDownloading ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <Download size={13} />
+            )}
+            Download
+          </button>
+        </div>
       </div>
-      <button
-        onClick={handleDownload}
-        disabled={isDownloading}
-        className="ml-3 flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-teal-50 text-teal-700 hover:bg-teal-100 disabled:opacity-60 transition-colors shrink-0"
-      >
-        {isDownloading ? (
-          <Loader2 size={13} className="animate-spin" />
-        ) : (
-          <Download size={13} />
-        )}
-        Download
-      </button>
-    </div>
+
+      <DocumentPreviewDialog
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        url={previewUrl}
+        title={doc.title}
+        previewable={!doc.file_type || doc.file_type.toLowerCase() === 'pdf'}
+      />
+    </>
   );
 }
 
