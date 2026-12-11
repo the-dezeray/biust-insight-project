@@ -4,7 +4,6 @@
 //   1. Copy .env.example to .env.local and fill in your Supabase keys.
 //   2. Run the SQL in supabase/migrations/0001_init.sql (Dashboard > SQL Editor).
 //   3. Seed metadata only:            pnpm seed
-//      Import legacy Drive links too: pnpm seed -- --import-legacy
 //      Upload a folder of files:      pnpm seed -- --upload ./path-to-files
 //
 // Bulk-upload filename convention: "<MODULE CODE> - <Title>.pdf"
@@ -17,7 +16,6 @@ import fs from 'fs';
 import path from 'path';
 
 const args = process.argv.slice(2);
-const importLegacy = args.includes('--import-legacy');
 const uploadIdx = args.indexOf('--upload');
 const uploadDir = uploadIdx !== -1 ? args[uploadIdx + 1] : null;
 const dryRun = args.includes('--dry-run');
@@ -222,54 +220,6 @@ async function seedSubjects() {
   }
 }
 
-async function importLegacyDocuments() {
-  const legacyPath = path.join(process.cwd(), 'public', 'data', 'alss.json');
-  if (!fs.existsSync(legacyPath)) {
-    console.log('\n⏭️  --import-legacy: public/data/alss.json not found, skipping.');
-    return;
-  }
-
-  console.log('\n📄 Importing legacy documents (Drive links kept as external URLs)...');
-  
-  try {
-    const raw = JSON.parse(fs.readFileSync(legacyPath, 'utf-8'));
-    const documents = raw.documents ?? [];
-    console.log(`  Found ${documents.length} legacy documents`);
-
-    let processed = 0;
-    for (const doc of documents) {
-      const codeMatch = String(doc.module).toUpperCase().match(/^([A-Z]{2,5})\s*(\d{1,4}[A-Z]?)$/);
-      if (!codeMatch) {
-        console.warn(`  ⚠️  Invalid module code: ${doc.module}`);
-        continue;
-      }
-
-      const [, prefix, number] = codeMatch;
-      const moduleCode = `${prefix} ${number}`;
-      const courseId = await upsertCourse(prefix, moduleCode);
-      if (!courseId) continue;
-
-      await insertDocument(courseId, {
-        title: doc.title,
-        category: detectCategory(`${doc.category} ${doc.title}`),
-        year: doc.year ?? null,
-        filePath: doc.link,
-        fileType: doc.link.includes('/presentation/') ? 'pptx' : 'pdf',
-      });
-
-      processed++;
-      if (processed % 10 === 0) {
-        console.log(`  Progress: ${processed}/${documents.length}`);
-      }
-    }
-
-    console.log(`  ✅ Processed ${processed} legacy documents`);
-  } catch (err) {
-    console.error(`  ❌ Error importing legacy documents: ${err.message}`);
-    stats.errors++;
-  }
-}
-
 async function uploadFolder(dir) {
   const resolved = path.resolve(process.cwd(), dir);
   if (!fs.existsSync(resolved)) {
@@ -395,14 +345,11 @@ async function main() {
 
     await seedSubjects();
 
-    if (importLegacy) await importLegacyDocuments();
-
     if (uploadDir) await uploadFolder(uploadDir);
 
-    if (!importLegacy && !uploadDir) {
+    if (!uploadDir) {
       console.log('\n✅ Metadata seeded successfully!');
       console.log('\nNext steps:');
-      console.log('  • Import old Drive links:        pnpm seed -- --import-legacy');
       console.log('  • Upload fresh files from disk:  pnpm seed -- --upload ./my-pdfs');
       console.log('  • Test changes first:            pnpm seed -- --dry-run --upload ./my-pdfs');
     }

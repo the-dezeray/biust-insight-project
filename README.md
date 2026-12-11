@@ -81,9 +81,6 @@ DOWNLOAD_URL_EXPIRY=300
 # Seed subjects and courses
 pnpm seed
 
-# Optional: Import legacy Drive links
-pnpm seed -- --import-legacy
-
 # Optional: Upload files from a folder
 pnpm seed -- --upload ./path-to-pdfs
 
@@ -195,7 +192,6 @@ pnpm start        # Start production server
 
 # Database
 pnpm seed         # Seed subjects & courses
-pnpm seed -- --import-legacy    # Import legacy Drive links
 pnpm seed -- --upload ./folder  # Bulk upload files
 pnpm seed -- --dry-run          # Preview changes
 

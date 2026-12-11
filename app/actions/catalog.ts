@@ -4,12 +4,6 @@ import { createClient } from '@/utils/supabase/server';
 import { getSupabaseEnv } from '@/utils/supabase/env';
 import type { ActionResult, SubjectGroup, CourseDocument } from '@/lib/types';
 
-export interface PlatformStats {
-  documents: number;
-  subjects: number;
-  courses: number;
-}
-
 export async function getSubjectGroups(): Promise<ActionResult<SubjectGroup[]>> {
   if (!getSupabaseEnv()) {
     return { error: 'Supabase is not configured yet. Add your keys to .env.local.' };
@@ -86,27 +80,4 @@ export async function getCourseDocuments(
   }));
 
   return { data: documents };
-}
-
-export async function getPlatformStats(): Promise<ActionResult<PlatformStats>> {
-  const supabase = await createClient();
-  if (!supabase) return { error: 'Supabase is not configured yet.' };
-
-  const [documentsRes, subjectsRes, coursesRes] = await Promise.all([
-    supabase.from('documents').select('id', { count: 'exact', head: true }),
-    supabase.from('subjects').select('id', { count: 'exact', head: true }),
-    supabase.from('courses').select('id', { count: 'exact', head: true }),
-  ]);
-
-  if (documentsRes.error) return { error: documentsRes.error.message };
-  if (subjectsRes.error) return { error: subjectsRes.error.message };
-  if (coursesRes.error) return { error: coursesRes.error.message };
-
-  return {
-    data: {
-      documents: documentsRes.count ?? 0,
-      subjects: subjectsRes.count ?? 0,
-      courses: coursesRes.count ?? 0,
-    },
-  };
 }
