@@ -47,7 +47,6 @@ pnpm install
 NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key-here
-ADMIN_EMAILS=your.email@example.com
 DOWNLOAD_URL_EXPIRY=300
 ```
 
@@ -55,7 +54,6 @@ DOWNLOAD_URL_EXPIRY=300
    - `your-project-id` with your actual project ID
    - `your-anon-key-here` with your anon key
    - `your-service-role-key-here` with your service role key
-   - `your.email@example.com` with your email
 
 ### 4. Seed the Database (30 sec)
 
@@ -84,7 +82,7 @@ Open [http://localhost:3000](http://localhost:3000)
 
 1. **Sign up:**
    - Click "Sign up" on the login page
-   - Use the email you added to `ADMIN_EMAILS`
+   - Use your BIUST email (or any email for local testing)
    - Create a password
    - Check your email for confirmation link
    - Click the link to verify
@@ -94,7 +92,7 @@ Open [http://localhost:3000](http://localhost:3000)
    - Enter your credentials
    - You should be redirected to the home page
 
-3. **Test upload (as admin):**
+3. **Test upload:**
    - Look for "Upload" in the sidebar
    - Click it
    - Upload a test PDF
@@ -112,13 +110,13 @@ Open [http://localhost:3000](http://localhost:3000)
 - Run the seed script: `pnpm seed`
 
 ### "You do not have permission to upload"
-- Check your email is in `ADMIN_EMAILS`
-- Make sure the email matches exactly
+- Make sure you are signed in
+- Confirm you have run `supabase/migrations/0002_authenticated_uploads.sql`
 - Restart the dev server
 
 ### Upload button doesn't appear
 - The upload button is shown to all authenticated users
-- Admin permissions are checked when you actually try to upload
+- Sign in first if you are on the login page
 
 ### Database connection failed
 - Check your Supabase credentials are correct

@@ -11,7 +11,7 @@ A modern, full-stack academic resource hub for BIUST (Botswana International Uni
 
 - **🔍 Full-text Search**: Search across documents with intelligent categorization (Papers vs Questions)
 - **📚 Course Catalog**: Browse organized by subject, prefix (COMP, MATH, ALSS, etc.)
-- **📤 Upload Management**: Admin-only document uploads with automatic storage management
+- **📤 Community Uploads**: Any signed-in student can upload documents with automatic storage management
 - **🔐 Authentication**: Secure authentication powered by Supabase Auth
 - **📱 Responsive Design**: Beautiful UI that works on desktop and mobile
 - **🎯 Smart Discover**: See recently added and trending documents
@@ -51,10 +51,10 @@ npm install
       - `anon` public key
       - `service_role` secret key (⚠️ keep this secure!)
 
-   c. Run the migration script:
+   c. Run the migration scripts in order:
       - Open **SQL Editor** in your Supabase dashboard
-      - Copy the contents of `supabase/migrations/0001_init.sql`
-      - Paste and run it
+      - Copy and run `supabase/migrations/0001_init.sql`
+      - Copy and run `supabase/migrations/0002_authenticated_uploads.sql`
 
 4. **Configure environment variables**
 
@@ -71,7 +71,6 @@ Your `.env.local` should look like:
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-ADMIN_EMAILS=admin@biust.ac.bw,maintainer@example.com
 DOWNLOAD_URL_EXPIRY=300
 ```
 
@@ -134,34 +133,25 @@ biust-insight-project/
 ├── scripts/                  # Database scripts
 │   └── seed-supabase.mjs     # Seeding script
 ├── supabase/migrations/      # Database migrations
-│   └── 0001_init.sql         # Initial schema
+│   ├── 0001_init.sql         # Initial schema
+│   └── 0002_authenticated_uploads.sql  # Open uploads to signed-in users
 ├── middleware.ts             # Route middleware
 └── .env.local                # Environment variables (not in git)
 ```
 
-## 🔑 Admin Setup
+## 🔑 Uploads
 
-To upload documents, users must be designated as admins.
+Any signed-in user can upload documents. There is no separate admin account to create — sign in (or create an account) and use **Upload** in the sidebar.
 
-### Option 1: Email-based (Recommended for testing)
+Uploads are validated server-side:
 
-Add admin emails to `.env.local`:
+- Module code must look like `ALSS 101`
+- Category must be one of the supported document types
+- Files are limited to 50MB
 
-```env
-ADMIN_EMAILS=admin@biust.ac.bw,maintainer@example.com
-```
+The `uploaded_by` column records who uploaded each document.
 
-### Option 2: Role-based (Production)
-
-Set `role: 'admin'` in user metadata via Supabase Dashboard:
-
-1. Go to **Authentication > Users**
-2. Select a user
-3. Scroll to **User Metadata** (raw JSON)
-4. Add: `{"role": "admin"}`
-5. Save
-
-See [ADMIN_SETUP.md](./ADMIN_SETUP.md) for detailed instructions.
+> Looking for the old admin-role setup? It is no longer required for uploads. See [ADMIN_SETUP.md](./ADMIN_SETUP.md) for the legacy notes.
 
 ## 🗂️ Database Schema
 
@@ -179,8 +169,8 @@ See [ADMIN_SETUP.md](./ADMIN_SETUP.md) for detailed instructions.
 ### Security
 
 - Row Level Security (RLS) enabled on all tables
-- Authenticated users can read
-- Only admins can upload/modify
+- Authenticated users can read and upload
+- Only admins can update/delete existing objects
 
 ## 🔧 Available Scripts
 
@@ -225,9 +215,9 @@ pnpm lint         # Run ESLint
 3. Click a course to see all documents
 4. Download directly from the list
 
-### Uploading (Admin only)
+### Uploading
 
-1. Click **Upload** in the sidebar
+1. Click **Upload** in the sidebar (any signed-in user)
 2. Drag & drop or select a file
 3. Enter:
    - Module code (e.g., `ALSS 101`)
@@ -257,7 +247,8 @@ pnpm lint         # Run ESLint
 
 ### Upload fails with "permission denied"
 
-- Verify your email is in `ADMIN_EMAILS` or user has `role: 'admin'` metadata
+- Make sure you are signed in
+- Confirm you have run `supabase/migrations/0002_authenticated_uploads.sql`
 - Check storage bucket policies in Supabase Dashboard
 
 ### Search returns no results
@@ -277,14 +268,14 @@ pnpm lint         # Run ESLint
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `SUPABASE_SERVICE_ROLE_KEY`
-   - `ADMIN_EMAILS`
    - `DOWNLOAD_URL_EXPIRY`
 5. Deploy.
 6. In Supabase, go to **Authentication → URL Configuration** and add:
    - Site URL: `https://<your-project>.vercel.app`
    - Redirect URLs: `https://<your-project>.vercel.app/auth/callback`
-7. Run the migration and seed once against the production database:
+7. Run the migrations and seed once against the production database:
    ```bash
+   # Run both SQL files in supabase/migrations/ (0001 then 0002)
    pnpm seed
    ```
 

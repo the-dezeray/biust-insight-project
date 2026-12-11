@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { uploadDocument } from '@/app/actions/upload';
 
 const SUPPORTED_FORMATS = ['PDF', 'DOC', 'DOCX', 'TXT', 'MD', 'PPT', 'PPTX'];
+const SUPPORTED_EXTENSIONS = SUPPORTED_FORMATS.map((format) => format.toLowerCase());
+const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB, matches the server action
 
 interface UploadModalProps {
   open: boolean;
@@ -21,6 +23,7 @@ export function UploadModal({ open, onOpenChange }: UploadModalProps) {
   const [category, setCategory] = useState('exam');
   const [year, setYear] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
 
   const reset = () => {
     setFile(null);
@@ -29,6 +32,23 @@ export function UploadModal({ open, onOpenChange }: UploadModalProps) {
     setCategory('exam');
     setYear('');
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const selectFile = (files: FileList | null) => {
+    const next = files?.[0];
+    if (!next) return;
+
+    const extension = next.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!SUPPORTED_EXTENSIONS.includes(extension)) {
+      toast.error(`Unsupported file type. Use ${SUPPORTED_FORMATS.join(', ')}.`);
+      return;
+    }
+    if (next.size > MAX_FILE_SIZE) {
+      toast.error('File exceeds the 50MB limit.');
+      return;
+    }
+
+    setFile(next);
   };
 
   const handleUpload = async () => {
@@ -80,17 +100,43 @@ export function UploadModal({ open, onOpenChange }: UploadModalProps) {
         <div className="space-y-6">
           {/* Drag and Drop Area */}
           <div
+            role="button"
+            tabIndex={0}
+            aria-label="Choose or drop a document to upload"
             onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={(event) => {
+              event.preventDefault();
+              setIsDragging(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setIsDragging(false);
+              selectFile(event.dataTransfer.files);
+            }}
             className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors duration-300 ${
-              file ? 'border-teal-500 bg-teal-50/50' : 'border-teal-300 hover:border-teal-400'
+              isDragging
+                ? 'border-teal-500 bg-teal-50'
+                : file
+                  ? 'border-teal-500 bg-teal-50/50'
+                  : 'border-teal-300 hover:border-teal-400'
             }`}
           >
             <input
               ref={fileInputRef}
               type="file"
               className="hidden"
-              accept=".pdf,.doc,.docx,.txt,.md,.ppt,.pptx"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              accept={SUPPORTED_EXTENSIONS.map((extension) => `.${extension}`).join(',')}
+              onChange={(event) => selectFile(event.target.files)}
             />
             <div className="flex flex-col items-center gap-3">
               <div className="w-14 h-14 bg-teal-50 rounded-full flex items-center justify-center">
