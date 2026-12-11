@@ -57,8 +57,9 @@ alter table public.documents
 create index if not exists documents_fts_idx on public.documents using gin (fts);
 
 -- Course code is searched alongside the document title, so index it too.
-create index if not exists courses_code_trgm_idx on public.courses using gin (code gin_trgm_ops);
+-- pg_trgm must exist before the gin_trgm_ops operator class can be used.
 create extension if not exists pg_trgm;
+create index if not exists courses_code_trgm_idx on public.courses using gin (code gin_trgm_ops);
 
 -- ---------- Row Level Security ----------
 -- Reads require a logged-in user. Writes go through server actions that use
